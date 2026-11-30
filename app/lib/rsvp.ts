@@ -1,7 +1,11 @@
 import 'server-only';
 
 import { getSql } from './db';
-import { rsvpConfig, type MealOptionValue } from './rsvp-config';
+import {
+  rsvpConfig,
+  type DietaryRestrictionValue,
+  type MealOptionValue,
+} from './rsvp-config';
 
 export type HouseholdSearchResult = {
   id: string;
@@ -15,7 +19,8 @@ export type HouseholdGuest = {
   fullName: string;
   attending: boolean | null;
   entree: MealOptionValue | null;
-  note: string | null;
+  dietaryRestrictions: DietaryRestrictionValue[];
+  dietaryOther: string | null;
 };
 
 export type HouseholdDetails = {
@@ -30,7 +35,8 @@ export type RsvpSubmission = {
     guestId: string;
     attending: boolean | null;
     entree: string | null;
-    note?: string | null;
+    dietaryRestrictions: string[];
+    dietaryOther: string | null;
   }[];
 };
 
@@ -48,10 +54,14 @@ type HouseholdGuestRow = {
   full_name: string;
   attending: boolean | null;
   entree: string | null;
-  note: string | null;
+  dietary_restrictions: string[] | null;
+  dietary_other: string | null;
 };
 
 const mealOptionValues = new Set<string>(rsvpConfig.mealOptions.map((option) => option.value));
+const dietaryRestrictionValues = new Set<string>(
+  rsvpConfig.dietaryRestrictions.map((restriction) => restriction.value),
+);
 
 export function normalizeSearchQuery(query: string) {
   return query.trim().replace(/\s+/g, ' ');
@@ -59,6 +69,10 @@ export function normalizeSearchQuery(query: string) {
 
 export function isMealOption(value: string): value is MealOptionValue {
   return mealOptionValues.has(value);
+}
+
+export function isDietaryRestriction(value: string): value is DietaryRestrictionValue {
+  return dietaryRestrictionValues.has(value);
 }
 
 export async function searchHouseholds(query: string): Promise<HouseholdSearchResult[]> {
@@ -105,7 +119,8 @@ export async function getHouseholdDetails(householdId: string): Promise<Househol
         g.full_name,
         rr.attending,
         rr.entree,
-        rr.note
+        rr.dietary_restrictions,
+        rr.dietary_other
       FROM rsvp_households h
       JOIN rsvp_guests g ON g.household_id = h.id
       LEFT JOIN rsvp_responses rr ON rr.guest_id = g.id
@@ -127,7 +142,8 @@ export async function getHouseholdDetails(householdId: string): Promise<Househol
       fullName: row.full_name,
       attending: row.attending,
       entree: row.entree && isMealOption(row.entree) ? row.entree : null,
-      note: row.note,
+      dietaryRestrictions: (row.dietary_restrictions ?? []).filter(isDietaryRestriction),
+      dietaryOther: row.dietary_other,
     })),
   };
 }
@@ -164,6 +180,25 @@ export function validateSubmission(
     if (response.attending && (!response.entree || !isMealOption(response.entree))) {
       errors.push('Each attending guest must choose an entree.');
     }
+
+    const hasInvalidRestriction = response.dietaryRestrictions.some(
+      (restriction) => !isDietaryRestriction(restriction),
+    );
+    if (hasInvalidRestriction) {
+      errors.push('Dietary restrictions must be selected from the available options.');
+    }
+
+    if (new Set(response.dietaryRestrictions).size !== response.dietaryRestrictions.length) {
+      errors.push('Each dietary restriction may only be selected once.');
+    }
+
+    if (
+      response.attending &&
+      response.dietaryRestrictions.includes('other') &&
+      !response.dietaryOther?.trim()
+    ) {
+      errors.push('Please describe the other dietary restriction.');
+    }
   }
 
   for (const guestId of Array.from(householdGuestIds)) {
@@ -182,20 +217,22 @@ export async function upsertRsvpResponses(submission: RsvpSubmission) {
     submission.responses.map((response) =>
       tx.query(
         `
-          INSERT INTO rsvp_responses (guest_id, attending, entree, note)
-          VALUES ($1, $2, $3, $4)
+          INSERT INTO rsvp_responses (guest_id, attending, entree, dietary_restrictions, dietary_other)
+          VALUES ($1, $2, $3, $4, $5)
           ON CONFLICT (guest_id)
           DO UPDATE SET
             attending = EXCLUDED.attending,
             entree = EXCLUDED.entree,
-            note = EXCLUDED.note,
+            dietary_restrictions = EXCLUDED.dietary_restrictions,
+            dietary_other = EXCLUDED.dietary_other,
             updated_at = now()
         `,
         [
           response.guestId,
           response.attending,
           response.attending ? response.entree : null,
-          response.note?.trim() || null,
+          response.attending ? response.dietaryRestrictions : [],
+          response.attending ? response.dietaryOther?.trim() || null : null,
         ],
       ),
     ),

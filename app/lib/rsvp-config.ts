@@ -7,6 +7,17 @@ export const rsvpConfig = {
     { value: 'filet-mignon', label: 'Filet Mignon' },
     { value: 'seasonal-vegetarian', label: 'Seasonal Vegetarian' },
   ],
+  dietaryRestrictions: [
+    { value: 'peanuts', label: 'Peanuts' },
+    { value: 'shellfish', label: 'Shellfish' },
+    { value: 'gluten', label: 'Gluten' },
+    { value: 'tree-nuts', label: 'Tree Nuts' },
+    { value: 'dairy', label: 'Dairy' },
+    { value: 'eggs', label: 'Eggs' },
+    { value: 'vegetarian', label: 'Vegetarian' },
+    { value: 'vegan', label: 'Vegan' },
+    { value: 'other', label: 'Other' },
+  ],
   copy: {
     eyebrow: 'RSVP',
     title: 'We hope you can celebrate with us',
@@ -19,3 +30,5 @@ export const rsvpConfig = {
 } as const;
 
 export type MealOptionValue = (typeof rsvpConfig.mealOptions)[number]['value'];
+export type DietaryRestrictionValue =
+  (typeof rsvpConfig.dietaryRestrictions)[number]['value'];
