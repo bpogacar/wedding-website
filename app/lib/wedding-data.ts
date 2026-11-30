@@ -11,10 +11,7 @@ export const wedding = {
     partner2: {
       name: 'Benjamin',
       fullName: 'Benjamin Pogacar',
-    },
-    // Path to couple photo in /public/images/
-    heroPhoto: '/images/couple-hero.jpg',
-    engagementPhoto: '/images/couple-engagement.jpg',
+    }
   },
 
   event: {
