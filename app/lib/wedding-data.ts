@@ -254,12 +254,4 @@ export const wedding = {
       distance: '0.9 miles',
     },
   ],
-
-  rsvp: {
-    // Set to true to enable RSVP form (requires backend/API setup)
-    enabled: true,
-    deadline: 'August 1, 2027',
-    // If using a third-party RSVP service like Zola or The Knot, put the URL here
-    externalUrl: '',
-  },
 };

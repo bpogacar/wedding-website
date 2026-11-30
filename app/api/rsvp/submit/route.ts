@@ -6,6 +6,7 @@ import {
   validateSubmission,
   type RsvpSubmission,
 } from '@/app/lib/rsvp';
+import { isRsvpOpen, rsvpConfig } from '@/app/lib/rsvp-config';
 
 export const runtime = 'nodejs';
 
@@ -52,6 +53,10 @@ function parseSubmission(body: unknown): RsvpSubmission | null {
 }
 
 export async function POST(request: Request) {
+  if (!isRsvpOpen()) {
+    return NextResponse.json({ error: rsvpConfig.copy.closed }, { status: 403 });
+  }
+
   let submission: RsvpSubmission | null = null;
 
   try {
