@@ -9,7 +9,7 @@ export default function Countdown() {
 
   useEffect(() => {
     setMounted(true);
-    const target = new Date(wedding.event.dateISO + 'T16:00:00');
+    const target = new Date(wedding.event.dateISO + 'T18:00:00');
 
     const tick = () => {
       const now = new Date();

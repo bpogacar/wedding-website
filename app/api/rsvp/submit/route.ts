@@ -6,6 +6,7 @@ import {
   validateSubmission,
   type RsvpSubmission,
 } from '@/app/lib/rsvp';
+import { isRsvpOpen, rsvpConfig } from '@/app/lib/rsvp-config';
 
 export const runtime = 'nodejs';
 
@@ -13,7 +14,8 @@ type RawResponse = {
   guestId?: unknown;
   attending?: unknown;
   entree?: unknown;
-  note?: unknown;
+  dietaryRestrictions?: unknown;
+  dietaryOther?: unknown;
 };
 
 function parseSubmission(body: unknown): RsvpSubmission | null {
@@ -27,18 +29,34 @@ function parseSubmission(body: unknown): RsvpSubmission | null {
     return null;
   }
 
-  return {
-    householdId: candidate.householdId,
-    responses: candidate.responses.map((response: RawResponse) => ({
+  const responses: RsvpSubmission['responses'] = [];
+
+  for (const response of candidate.responses as RawResponse[]) {
+    if (
+      !Array.isArray(response.dietaryRestrictions) ||
+      !response.dietaryRestrictions.every((restriction) => typeof restriction === 'string') ||
+      (response.dietaryOther !== null && typeof response.dietaryOther !== 'string')
+    ) {
+      return null;
+    }
+
+    responses.push({
       guestId: typeof response.guestId === 'string' ? response.guestId : '',
       attending: typeof response.attending === 'boolean' ? response.attending : null,
       entree: typeof response.entree === 'string' ? response.entree : null,
-      note: typeof response.note === 'string' ? response.note : null,
-    })),
-  };
+      dietaryRestrictions: response.dietaryRestrictions,
+      dietaryOther: response.dietaryOther,
+    });
+  }
+
+  return { householdId: candidate.householdId, responses };
 }
 
 export async function POST(request: Request) {
+  if (!isRsvpOpen()) {
+    return NextResponse.json({ error: rsvpConfig.copy.closed }, { status: 403 });
+  }
+
   let submission: RsvpSubmission | null = null;
 
   try {

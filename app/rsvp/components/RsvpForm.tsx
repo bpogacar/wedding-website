@@ -2,7 +2,11 @@
 
 import { FormEvent, useMemo, useState } from 'react';
 
-import { rsvpConfig, type MealOptionValue } from '@/app/lib/rsvp-config';
+import {
+  rsvpConfig,
+  type DietaryRestrictionValue,
+  type MealOptionValue,
+} from '@/app/lib/rsvp-config';
 
 type SearchResult = {
   id: string;
@@ -16,7 +20,8 @@ type HouseholdGuest = {
   fullName: string;
   attending: boolean | null;
   entree: MealOptionValue | null;
-  note: string | null;
+  dietaryRestrictions: DietaryRestrictionValue[];
+  dietaryOther: string | null;
 };
 
 type Household = {
@@ -29,12 +34,17 @@ type GuestResponse = {
   guestId: string;
   attending: boolean | null;
   entree: string;
-  note: string;
+  dietaryRestrictions: DietaryRestrictionValue[];
+  dietaryOther: string;
 };
 
 type Status = 'idle' | 'loading' | 'success' | 'error';
 
-export default function RsvpForm() {
+type RsvpFormProps = {
+  readOnly?: boolean;
+};
+
+export default function RsvpForm({ readOnly = false }: RsvpFormProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [household, setHousehold] = useState<Household | null>(null);
@@ -86,7 +96,7 @@ export default function RsvpForm() {
     setStatus('loading');
     setMessage('');
 
-    const response = await fetch(`/api/rsvp/household/${id}`);
+    const response = await fetch(`/api/rsvp/household/${id}`, { cache: 'no-store' });
     const data = await response.json();
 
     if (!response.ok) {
@@ -102,7 +112,8 @@ export default function RsvpForm() {
           guestId: guest.id,
           attending: guest.attending,
           entree: guest.entree ?? '',
-          note: guest.note ?? '',
+          dietaryRestrictions: guest.dietaryRestrictions,
+          dietaryOther: guest.dietaryOther ?? '',
         };
         return accumulator;
       },
@@ -125,6 +136,8 @@ export default function RsvpForm() {
 
       if (patch.attending === false) {
         next.entree = '';
+        next.dietaryRestrictions = [];
+        next.dietaryOther = '';
       }
 
       return {
@@ -148,6 +161,14 @@ export default function RsvpForm() {
 
       if (response.attending && !response.entree) {
         return `Please choose an entree for ${guest.fullName}.`;
+      }
+
+      if (
+        response.attending &&
+        response.dietaryRestrictions.includes('other') &&
+        !response.dietaryOther.trim()
+      ) {
+        return `Please describe the other dietary restriction for ${guest.fullName}.`;
       }
     }
 
@@ -177,7 +198,8 @@ export default function RsvpForm() {
           guestId: guestResponse.guestId,
           attending: guestResponse.attending,
           entree: guestResponse.attending ? guestResponse.entree : null,
-          note: guestResponse.note,
+          dietaryRestrictions: guestResponse.attending ? guestResponse.dietaryRestrictions : [],
+          dietaryOther: guestResponse.attending ? guestResponse.dietaryOther : null,
         })),
       }),
     });
@@ -239,20 +261,96 @@ export default function RsvpForm() {
       )}
 
       {household && (
-        <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+        <form onSubmit={readOnly ? undefined : handleSubmit} className="mt-8 space-y-5">
           <div>
             <p className="text-xs uppercase tracking-[0.16em] text-gold-600">Invitation</p>
             <h2 className="font-display text-3xl text-charcoal">{household.displayName}</h2>
+            {readOnly && (
+              <p className="mt-2 text-sm text-charcoal/70">
+                These responses are view-only because RSVP submissions are closed.
+              </p>
+            )}
           </div>
 
           <div className="space-y-4">
             {household.guests.map((guest) => {
               const response = responses[guest.id];
               const attending = response?.attending;
+              const entreeLabel = rsvpConfig.mealOptions.find(
+                (option) => option.value === response?.entree,
+              )?.label;
+              const dietaryLabels = (response?.dietaryRestrictions ?? []).reduce<string[]>(
+                (labels, value) => {
+                  const restriction = rsvpConfig.dietaryRestrictions.find(
+                    (option) => option.value === value,
+                  );
+
+                  if (restriction) {
+                    labels.push(restriction.label);
+                  }
+
+                  return labels;
+                },
+                [],
+              );
+
+              function toggleDietaryRestriction(restriction: DietaryRestrictionValue) {
+                const selected = response?.dietaryRestrictions ?? [];
+                const dietaryRestrictions = selected.includes(restriction)
+                  ? selected.filter((value) => value !== restriction)
+                  : [...selected, restriction];
+
+                updateResponse(guest.id, {
+                  dietaryRestrictions,
+                  ...(restriction === 'other' && !dietaryRestrictions.includes('other')
+                    ? { dietaryOther: '' }
+                    : {}),
+                });
+              }
 
               return (
                 <div key={guest.id} className="rounded border border-sage-200 bg-white p-4">
-                  <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+                  {readOnly ? (
+                    <div className="space-y-3">
+                      <h3 className="font-display text-2xl text-charcoal">{guest.fullName}</h3>
+                      <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                        <div>
+                          <dt className="text-xs uppercase tracking-[0.16em] text-sage-800">Response</dt>
+                          <dd className="mt-1 text-charcoal">
+                            {attending === true
+                              ? 'Attending'
+                              : attending === false
+                                ? 'Declined'
+                                : 'No response submitted'}
+                          </dd>
+                        </div>
+                        {attending === true && (
+                          <div>
+                            <dt className="text-xs uppercase tracking-[0.16em] text-sage-800">Entree</dt>
+                            <dd className="mt-1 text-charcoal">{entreeLabel ?? 'Not selected'}</dd>
+                          </div>
+                        )}
+                        {attending === true && dietaryLabels.length > 0 && (
+                          <div className="sm:col-span-2">
+                            <dt className="text-xs uppercase tracking-[0.16em] text-sage-800">
+                              Dietary Restrictions
+                            </dt>
+                            <dd className="mt-1 text-charcoal">{dietaryLabels.join(', ')}</dd>
+                          </div>
+                        )}
+                        {attending === true && response?.dietaryOther && (
+                          <div className="sm:col-span-2">
+                            <dt className="text-xs uppercase tracking-[0.16em] text-sage-800">
+                              Other Dietary Restrictions or Notes
+                            </dt>
+                            <dd className="mt-1 text-charcoal">{response.dietaryOther}</dd>
+                          </div>
+                        )}
+                      </dl>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
                     <div>
                       <h3 className="font-display text-2xl text-charcoal">{guest.fullName}</h3>
                       <div className="mt-3 flex gap-2">
@@ -276,7 +374,7 @@ export default function RsvpForm() {
                               : 'border-sage-200 bg-ivory-50 text-charcoal hover:border-sage-400'
                           }`}
                         >
-                          Declines
+                          Decline
                         </button>
                       </div>
                     </div>
@@ -303,33 +401,72 @@ export default function RsvpForm() {
                         ))}
                       </select>
                     </div>
-                  </div>
+                      </div>
 
-                  <label
-                    className="mt-4 block text-xs uppercase tracking-[0.16em] text-sage-800"
-                    htmlFor={`note-${guest.id}`}
-                  >
-                    Note
-                  </label>
-                  <textarea
-                    id={`note-${guest.id}`}
-                    value={response?.note ?? ''}
-                    onChange={(event) => updateResponse(guest.id, { note: event.target.value })}
-                    rows={2}
-                    className="mt-2 w-full rounded border border-sage-200 bg-ivory-50 px-3 py-2 text-sm text-charcoal outline-none transition focus:border-gold-500 focus:ring-2 focus:ring-gold-300/40"
-                  />
+                  {attending === true && (
+                    <fieldset className="mt-4">
+                      <legend className="text-xs uppercase tracking-[0.16em] text-sage-800">
+                        Dietary Restrictions
+                      </legend>
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                        {rsvpConfig.dietaryRestrictions.map((restriction) => {
+                          const isSelected = response?.dietaryRestrictions.includes(restriction.value) ?? false;
+
+                          return (
+                            <label
+                              key={restriction.value}
+                              className="flex min-h-11 items-center gap-3 rounded border border-sage-200 bg-ivory-50 px-3 text-sm text-charcoal"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => toggleDietaryRestriction(restriction.value)}
+                                className="h-4 w-4 rounded border-sage-300 text-sage-600 focus:ring-gold-400"
+                              />
+                              {restriction.label}
+                            </label>
+                          );
+                        })}
+                      </div>
+
+                      {response?.dietaryRestrictions.includes('other') && (
+                        <div className="mt-4">
+                          <label
+                            className="block text-xs uppercase tracking-[0.16em] text-sage-800"
+                            htmlFor={`dietary-other-${guest.id}`}
+                          >
+                            Other Dietary Restrictions or Notes
+                          </label>
+                          <textarea
+                            id={`dietary-other-${guest.id}`}
+                            value={response.dietaryOther}
+                            onChange={(event) =>
+                              updateResponse(guest.id, { dietaryOther: event.target.value })
+                            }
+                            rows={2}
+                            required
+                            className="mt-2 w-full rounded border border-sage-200 bg-ivory-50 px-3 py-2 text-sm text-charcoal outline-none transition focus:border-gold-500 focus:ring-2 focus:ring-gold-300/40"
+                          />
+                        </div>
+                      )}
+                    </fieldset>
+                      )}
+                    </>
+                  )}
                 </div>
               );
             })}
           </div>
 
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="min-h-12 w-full rounded bg-gold-500 px-6 text-xs uppercase tracking-[0.16em] text-white transition hover:bg-gold-600 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            Save RSVP
-          </button>
+          {!readOnly && (
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="min-h-12 w-full rounded bg-gold-500 px-6 text-xs uppercase tracking-[0.16em] text-white transition hover:bg-gold-600 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              Save RSVP
+            </button>
+          )}
         </form>
       )}
 

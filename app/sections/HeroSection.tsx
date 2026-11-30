@@ -1,8 +1,9 @@
 import Image from 'next/image';
 import { wedding } from '../lib/wedding-data';
+import beachPhoto from '../images/beach-photo.jpg';
 
 export default function HeroSection() {
-  const { partner1, partner2, heroPhoto } = wedding.couple;
+  const { partner1, partner2 } = wedding.couple;
   const { date, time, venue } = wedding.event;
 
   return (
@@ -13,7 +14,7 @@ export default function HeroSection() {
       {/* Background photo */}
       <div className="absolute inset-0 z-0">
         <Image
-          src={heroPhoto}
+          src={beachPhoto}
           alt={`${partner1.name} and ${partner2.name}`}
           fill
           priority
