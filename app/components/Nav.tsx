@@ -9,7 +9,7 @@ const navLinks = [
   { label: 'Details', href: '/#details' },
   { label: 'Itinerary', href: '/#itinerary' },
   { label: 'Travel', href: '/#travel' },
-  { label: 'Wedding Party', href: '/#party' },
+  // { label: 'Wedding Party', href: '/#party' },
   { label: 'Registry', href: '/#registry' },
   { label: 'Explore', href: '/#attractions' },
   { label: 'RSVP', href: '/rsvp' },
