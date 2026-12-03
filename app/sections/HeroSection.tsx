@@ -9,7 +9,7 @@ export default function HeroSection() {
   return (
     <section
       id="home"
-      className="relative min-h-screen flex flex-col items-center justify-center overflow-hidden"
+      className="relative min-h-[100svh] flex flex-col items-center justify-center overflow-hidden"
     >
       {/* Background photo */}
       <div className="absolute inset-0 z-0">
@@ -18,7 +18,8 @@ export default function HeroSection() {
           alt={`${partner1.name} and ${partner2.name}`}
           fill
           priority
-          className="object-cover object-center"
+          sizes="100vw"
+          className="object-cover object-[78%_center] sm:object-center"
           style={{ filter: 'brightness(0.55)' }}
         />
         {/* Gradient overlay */}
